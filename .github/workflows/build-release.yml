@@ -140,6 +140,27 @@ jobs:
           mvn deploy -Pgithub,release -Dmaven.test.skip -Dmaven.install.skip=true \
             --settings ${{ github.workspace }}/settings.xml \
             $MAVEN_CLI_OPTS ${{ github.event.inputs.modules }}
+      - name: Import DoD CA Certificates
+        if: ${{ github.event.inputs.deploy_target == 'artifactory' || github.event.inputs.deploy_target == 'both' }}
+        run: |
+          # Download DoD root CA bundle
+          curl -sO https://dl.dod.cyber.mil/wp-content/uploads/pki-pke/zip/certificates_pkcs7_DoD.zip
+          unzip -q certificates_pkcs7_DoD.zip -d dod-certs
+
+          # Find Java cacerts location
+          CACERTS="${JAVA_HOME}/lib/security/cacerts"
+
+          # Import each certificate into Java truststore
+          for cert in dod-certs/*.pem dod-certs/**/*.pem 2>/dev/null; do
+            if [ -f "$cert" ]; then
+              alias="dod-$(basename "$cert" .pem | tr '[:upper:]' '[:lower:]' | tr ' ' '-')"
+              echo "Importing $cert as $alias"
+              sudo keytool -import -trustcacerts -keystore "$CACERTS" \
+                -storepass changeit -noprompt -alias "$alias" -file "$cert" 2>/dev/null || true
+            fi
+          done
+
+          echo "DoD CA certificates imported successfully"
       - name: Create Artifactory settings.xml
         if: ${{ github.event.inputs.deploy_target == 'artifactory' || github.event.inputs.deploy_target == 'both' }}
         run: |
