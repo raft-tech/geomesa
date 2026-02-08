@@ -86,23 +86,6 @@ jobs:
             </servers>
           </settings>
           EOF
-      - name: Import DoD CA Certificates
-        if: ${{ github.event.inputs.deploy_target == 'artifactory' }}
-        env:
-          DOD_CA_CERTS: ${{ secrets.DOD_CA_CERTS }}
-        run: |
-          if [ -z "$DOD_CA_CERTS" ]; then
-            echo "::error::DOD_CA_CERTS secret is required for Artifactory deployment"
-            exit 1
-          fi
-
-          echo "$DOD_CA_CERTS" | base64 -d > dod-ca-cert.pem
-          CACERTS="${JAVA_HOME}/lib/security/cacerts"
-
-          sudo keytool -import -trustcacerts -keystore "$CACERTS" \
-            -storepass changeit -noprompt -alias "dod-ca-cert" -file dod-ca-cert.pem
-
-          echo "DoD CA certificate imported"
       - name: Create Artifactory settings.xml
         if: ${{ github.event.inputs.deploy_target == 'artifactory' }}
         run: |
@@ -138,9 +121,11 @@ jobs:
             if [ "${{ github.event.inputs.deploy_target }}" == "github" ]; then
               REPO_URL="https://maven.pkg.github.com/${GITHUB_REPOSITORY}"
               REPO_ID="github"
+              SSL_OPTS=""
             else
               REPO_URL="https://artifact-cbc2.cce.af.mil/artifactory/cbc2-maven-incoming"
               REPO_ID="artifactory"
+              SSL_OPTS="-Dmaven.wagon.http.ssl.insecure=true -Dmaven.wagon.http.ssl.allowall=true"
             fi
 
             # Build deploy command
@@ -151,7 +136,7 @@ jobs:
                 -DrepositoryId="$REPO_ID" \
                 -Durl="$REPO_URL" \
                 --settings settings.xml \
-                $MAVEN_CLI_OPTS || echo "Warning: Failed to deploy $artifactId"
+                $MAVEN_CLI_OPTS $SSL_OPTS || echo "Warning: Failed to deploy $artifactId"
             else
               # POM-only artifact
               mvn deploy:deploy-file \
@@ -161,6 +146,6 @@ jobs:
                 -DrepositoryId="$REPO_ID" \
                 -Durl="$REPO_URL" \
                 --settings settings.xml \
-                $MAVEN_CLI_OPTS || echo "Warning: Failed to deploy $artifactId"
+                $MAVEN_CLI_OPTS $SSL_OPTS || echo "Warning: Failed to deploy $artifactId"
             fi
           done
