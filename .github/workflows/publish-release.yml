@@ -88,25 +88,21 @@ jobs:
           EOF
       - name: Import DoD CA Certificates
         if: ${{ github.event.inputs.deploy_target == 'artifactory' }}
+        env:
+          DOD_CA_CERTS: ${{ secrets.DOD_CA_CERTS }}
         run: |
-          # Download DoD root CA bundle
-          curl -sO https://dl.dod.cyber.mil/wp-content/uploads/pki-pke/zip/certificates_pkcs7_DoD.zip
-          unzip -q certificates_pkcs7_DoD.zip -d dod-certs
+          if [ -z "$DOD_CA_CERTS" ]; then
+            echo "::error::DOD_CA_CERTS secret is required for Artifactory deployment"
+            exit 1
+          fi
 
-          # Find Java cacerts location
+          echo "$DOD_CA_CERTS" | base64 -d > dod-ca-cert.pem
           CACERTS="${JAVA_HOME}/lib/security/cacerts"
 
-          # Import each certificate into Java truststore
-          for cert in dod-certs/*.pem dod-certs/**/*.pem 2>/dev/null; do
-            if [ -f "$cert" ]; then
-              alias="dod-$(basename "$cert" .pem | tr '[:upper:]' '[:lower:]' | tr ' ' '-')"
-              echo "Importing $cert as $alias"
-              sudo keytool -import -trustcacerts -keystore "$CACERTS" \
-                -storepass changeit -noprompt -alias "$alias" -file "$cert" 2>/dev/null || true
-            fi
-          done
+          sudo keytool -import -trustcacerts -keystore "$CACERTS" \
+            -storepass changeit -noprompt -alias "dod-ca-cert" -file dod-ca-cert.pem
 
-          echo "DoD CA certificates imported successfully"
+          echo "DoD CA certificate imported"
       - name: Create Artifactory settings.xml
         if: ${{ github.event.inputs.deploy_target == 'artifactory' }}
         run: |
