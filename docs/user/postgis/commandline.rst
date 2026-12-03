@@ -7,6 +7,13 @@ additional details.
 Commands
 --------
 
+``partition-version``
+^^^^^^^^^^^^^^^^^^^^^
+
+``geomesa-gt partition-version`` prints the Maven version of the ``geomesa-gt-partitioning`` JAR
+that supplied the loaded PostGIS dialect. It writes the version on a single line, requires no
+connection parameters, and exits with an error if the JAR's version cannot be identified.
+
 .. _postgis_partition_upgrade:
 
 ``partition-upgrade``
